@@ -1,0 +1,6 @@
+{
+  "name": "轻记账",
+  "description": "极简智能记账工具，支持文本识别、语音记账、多维统计与自定义分类。",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["AI智能识别", "语音记账", "多维统计", "自定义分类"]
+}

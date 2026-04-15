@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: /users/{userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (optional)
+    //   - phoneNumber: string (optional)
+    //   - createdAt: timestamp (optional)
+    //
+    // Collection: /users/{userId}/categories/{categoryId}
+    // Fields:
+    //   - id: string (required)
+    //   - uid: string (required)
+    //   - name: string (required, 1-50 chars)
+    //   - type: string (required, 'income' | 'expense')
+    //   - icon: string (optional)
+    //   - isDefault: bool (optional)
+    //
+    // Collection: /users/{userId}/transactions/{transactionId}
+    // Fields:
+    //   - id: string (required)
+    //   - uid: string (required)
+    //   - amount: number (required, positive)
+    //   - type: string (required, 'income' | 'expense')
+    //   - categoryId: string (required)
+    //   - categoryName: string (required)
+    //   - date: timestamp (required)
+    //   - note: string (optional, max 200 chars)
+    //   - createdAt: timestamp (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidUser(data) {
+      return data.uid == request.auth.uid &&
+             (!('email' in data) || data.email == "" || isValidEmail(data.email));
+    }
+
+    function isValidCategory(data) {
+      return data.uid == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+             data.type in ['income', 'expense'];
+    }
+
+    function isValidTransaction(data) {
+      return data.uid == request.auth.uid &&
+             data.amount is number && data.amount > 0 &&
+             data.type in ['income', 'expense'] &&
+             data.categoryId is string &&
+             data.categoryName is string &&
+             data.date is timestamp &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 200));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+
+      match /categories/{categoryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidCategory(request.resource.data);
+        allow update: if isOwner(userId) && isValidCategory(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidTransaction(request.resource.data);
+        allow update: if isOwner(userId) && isValidTransaction(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}
